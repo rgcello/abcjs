@@ -204,6 +204,12 @@ var stackedDecoration = function (decoration, width, abselem, yPos, positioning,
 			case "3":
 			case "4":
 			case "5":
+			case "x0": // extension fingerings, drawn like fingerings
+			case "x1":
+			case "x2":
+			case "x3":
+			case "x4":
+			case "x5":
 			case "D.C.":
 			case "D.S.":
 				textDecoration(decoration[i], positioning, 'middle');

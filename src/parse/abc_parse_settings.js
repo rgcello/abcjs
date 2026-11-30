@@ -15,6 +15,13 @@ module.exports.legalAccents = [
   '3',
   '4',
   '5',
+  // Extension fingerings (cello and bass): drawn as x0 to x5 where fingerings go.
+  'x0',
+  'x1',
+  'x2',
+  'x3',
+  'x4',
+  'x5',
   '+',
   'wedge',
   'open',
