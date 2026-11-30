@@ -470,65 +470,104 @@ AbstractEngraver.prototype.addGraceNotes = function (elem, voice, abselem, noteh
 	var gracebeam = null;
 	var flag;
 
-	if (elem.gracenotes.length > 1) {
+	// Grace notes in a chord ({[ce]g}: chordWithPrevious) share a column:
+	// one x position, one stem, one beam slot.
+	var i;
+	var columns = [];
+	for (i = 0; i < elem.gracenotes.length; i++) {
+		if (elem.gracenotes[i].chordWithPrevious && columns.length)
+			columns[columns.length - 1].push(i);
+		else
+			columns.push([i]);
+	}
+
+	if (columns.length > 1) {
 		gracebeam = new BeamElem(stemHeight, "grace", isBagpipes);
 		if (hint) gracebeam.setHint();
 		gracebeam.mainNote = abselem;	// this gives us a reference back to the note this is attached to so that the stems can be attached somewhere.
 	}
 
-	var i;
 	var graceoffsets = [];
-	for (i = elem.gracenotes.length - 1; i >= 0; i--) { // figure out where to place each gracenote
+	var c;
+	for (c = columns.length - 1; c >= 0; c--) { // figure out where to place each column
 		roomtaken += 10;
-		graceoffsets[i] = roomtaken;
-		if (elem.gracenotes[i].accidental) {
+		var hasAccidental = false;
+		for (var m = 0; m < columns[c].length; m++) {
+			graceoffsets[columns[c][m]] = roomtaken;
+			if (elem.gracenotes[columns[c][m]].accidental) hasAccidental = true;
+		}
+		if (hasAccidental) {
 			roomtaken += 7;
 		}
 	}
 
-	for (i = 0; i < elem.gracenotes.length; i++) {
-		var gracepitch = elem.gracenotes[i].verticalPos;
+	for (c = 0; c < columns.length; c++) {
+		var members = columns[c];
+		var low = members[0];
+		var high = members[0];
+		for (var k = 1; k < members.length; k++) {
+			if (elem.gracenotes[members[k]].verticalPos < elem.gracenotes[low].verticalPos) low = members[k];
+			if (elem.gracenotes[members[k]].verticalPos > elem.gracenotes[high].verticalPos) high = members[k];
+		}
+		var lowPitch = elem.gracenotes[low].verticalPos;
+		var highPitch = elem.gracenotes[high].verticalPos;
+		var heads = [];
+		var topHead = null;
 
-		flag = (gracebeam) ? null : chartable.uflags[(isBagpipes) ? 5 : 3];
-		var accidentalSlot = [];
-		var ret = createNoteHead(abselem, "noteheads.quarter", elem.gracenotes[i],
-			{ dir: "up", headx: -graceoffsets[i], extrax: -graceoffsets[i], flag: flag, scale: gracescale * this.voiceScale, accidentalSlot: accidentalSlot });
-		ret.notehead.highestVert = ret.notehead.pitch + stemHeight;
-		var grace = ret.notehead;
-		this.addSlursAndTies(abselem, elem.gracenotes[i], grace, voice, "up", true);
+		for (var n = 0; n < members.length; n++) {
+			i = members[n];
+			// Only the top note of a column carries the flag.
+			flag = (gracebeam || i !== high) ? null : chartable.uflags[(isBagpipes) ? 5 : 3];
+			var accidentalSlot = [];
+			var ret = createNoteHead(abselem, "noteheads.quarter", elem.gracenotes[i],
+				{ dir: "up", headx: -graceoffsets[i], extrax: -graceoffsets[i], flag: flag, scale: gracescale * this.voiceScale, accidentalSlot: accidentalSlot });
+			ret.notehead.highestVert = ret.notehead.pitch + stemHeight;
+			var grace = ret.notehead;
+			grace.graceIndex = i; // which grace note this head is, for editors
+			if (i === high) topHead = grace;
+			heads.push(grace);
+			this.addSlursAndTies(abselem, elem.gracenotes[i], grace, voice, "up", true);
 
-		abselem.addExtra(grace);
-		// PER: added acciaccatura slash
-		if (elem.gracenotes[i].acciaccatura) {
-			var pos = elem.gracenotes[i].verticalPos + 7 * gracescale;        // the same formula that determines the flag position.
+			abselem.addExtra(grace);
+		}
+
+		// PER: added acciaccatura slash (on the column's top note)
+		if (elem.gracenotes[members[0]].acciaccatura) {
+			var pos = highPitch + 7 * gracescale;        // the same formula that determines the flag position.
 			var dAcciaccatura = gracebeam ? 5 : 6;        // just an offset to make it line up correctly.
-			abselem.addRight(new RelativeElement("flags.ugrace", -graceoffsets[i] + dAcciaccatura, 0, pos, { scalex: gracescale, scaley: gracescale }));
+			abselem.addRight(new RelativeElement("flags.ugrace", -graceoffsets[members[0]] + dAcciaccatura, 0, pos, { scalex: gracescale, scaley: gracescale }));
 		}
 		if (gracebeam) { // give the beam the necessary info
-			var graceDuration = elem.gracenotes[i].duration / 2;
+			var graceDuration = elem.gracenotes[members[0]].duration / 2;
 			if (isBagpipes) graceDuration /= 2;
 			var pseudoabselem = {
-				heads: [grace],
-				abcelem: { averagepitch: gracepitch, minpitch: gracepitch, maxpitch: gracepitch, duration: graceDuration }
+				heads: heads,
+				abcelem: { averagepitch: (lowPitch + highPitch) / 2, minpitch: lowPitch, maxpitch: highPitch, duration: graceDuration }
 			};
 			gracebeam.add(pseudoabselem);
-		} else { // draw the stem
-			var p1 = gracepitch + 1 / 3 * gracescale;
-			var p2 = gracepitch + 7 * gracescale;
-			var dx = grace.dx + grace.w;
+		} else { // draw the stem, from the lowest note to above the highest
+			var p1 = lowPitch + 1 / 3 * gracescale;
+			var p2 = highPitch + 7 * gracescale;
+			var dx = topHead.dx + topHead.w;
 			var width = -0.6;
 			abselem.addExtra(new RelativeElement(null, dx, 0, p1, { "type": "stem", "pitch2": p2, linewidth: width }));
 		}
-		ledgerLines(abselem, gracepitch, gracepitch, false, glyphs.getSymbolWidth("noteheads.quarter"), [], true, grace.dx - 1, 0.6);
 
-		// if this is the first grace note, we might want to start a slur.
-		// there is a slur if graceSlurs is specifically set.
-		// there is no slur if it is bagpipes.
-		// there is not a slur if the element is a spacer or invisible rest.
-		var isInvisibleRest = elem.rest && (elem.rest.type === "spacer" || elem.rest.type === "invisible");
-		if (i === 0 && !isBagpipes && this.graceSlurs && !isInvisibleRest) {
-			// This is the overall slur that is under the grace notes.
-			voice.addOther(new TieElem({ anchor1: grace, anchor2: notehead, isGrace: true }));
+		// Ledger lines and the grace slur come after the stem, as before.
+		for (var h = 0; h < heads.length; h++) {
+			var head = heads[h];
+			var headPitch = elem.gracenotes[head.graceIndex].verticalPos;
+			ledgerLines(abselem, headPitch, headPitch, false, glyphs.getSymbolWidth("noteheads.quarter"), [], true, head.dx - 1, 0.6);
+
+			// if this is the first grace note, we might want to start a slur.
+			// there is a slur if graceSlurs is specifically set.
+			// there is no slur if it is bagpipes.
+			// there is not a slur if the element is a spacer or invisible rest.
+			var isInvisibleRest = elem.rest && (elem.rest.type === "spacer" || elem.rest.type === "invisible");
+			if (head.graceIndex === 0 && !isBagpipes && this.graceSlurs && !isInvisibleRest) {
+				// This is the overall slur that is under the grace notes.
+				voice.addOther(new TieElem({ anchor1: head, anchor2: notehead, isGrace: true }));
+			}
 		}
 	}
 

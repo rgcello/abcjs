@@ -681,14 +681,36 @@ var letter_to_grace =  function(line, i) {
 		var gracenotes = [];
 		var ii = 0;
 		var inTie = false;
+		// Grace-note chords: {[ce]g} is a two-note chord, then g. The notes stay
+		// in one flat list; each note after the first in a chord is marked
+		// chordWithPrevious so the engraver stacks it on the same stem.
+		var pendingSlash = false;
+		var inGraceChord = false;
+		var graceChordFirst = false;
 		while (ii < gra[1].length) {
-			var acciaccatura = false;
 			if (gra[1][ii] === '/') {
-				acciaccatura = true;
+				pendingSlash = true;
 				ii++;
+				continue;
 			}
+			if (gra[1][ii] === '[') {
+				inGraceChord = true;
+				graceChordFirst = true;
+				ii++;
+				continue;
+			}
+			if (gra[1][ii] === ']') {
+				inGraceChord = false;
+				ii++;
+				continue;
+			}
+			var acciaccatura = pendingSlash;
 			var note = getCoreNote(gra[1], ii, {}, false);
 			if (note !== null) {
+				pendingSlash = false;
+				if (inGraceChord && !graceChordFirst)
+					note.chordWithPrevious = true;
+				graceChordFirst = false;
 				// The grace note durations should not be affected by the default length: they should be based on 1/16, so if that isn't the default, then multiply here.
 				note.duration = note.duration / (multilineVars.default_length * 8);
 				if (acciaccatura)
