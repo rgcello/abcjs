@@ -12,12 +12,17 @@ function drawCrescendo(renderer, params, selectables) {
 	var left = params.anchor1 ? params.anchor1.x : 0;
 	var right = params.anchor2 ? params.anchor2.x : 800;
 
-	var el;
-	if (params.dir === "<") {
-		el = drawLine(renderer, y + height / 2, y, y + height / 2, y + height, left, right);
-	} else {
-		el = drawLine(renderer, y, y + height / 2, y + height, y + height / 2, left, right);
-	}
+	// How open the hairpin is at its left and right ends (0 closed, 1 open).
+	// A hairpin split across a line break opens halfway on the first line and
+	// the rest of the way on the next (see CrescendoElem's part).
+	var open = params.dir === "<" ? [0, 1] : [1, 0];
+	if (params.part === "first") open = params.dir === "<" ? [0, 0.5] : [1, 0.5];
+	if (params.part === "last") open = params.dir === "<" ? [0.5, 1] : [0.5, 0];
+	var middle = y + height / 2;
+	var el = drawLine(renderer,
+		middle - open[0] * height / 2, middle - open[1] * height / 2,
+		middle + open[0] * height / 2, middle + open[1] * height / 2,
+		left, right);
 	var startChar = (params.anchor1?.abcelem?.startChar) || -1;
 	var endChar = (params.anchor1?.abcelem?.endChar) || -1;
 	var anchorTwostartChar = (params.anchor2?.abcelem?.startChar) || -1;

@@ -306,13 +306,16 @@ function leftDecoration(decoration, abselem, roomtaken) {
 }
 
 Decoration.prototype.endLine = function (voice) {
+	// A hairpin still open at the end of the line continues on the next line.
 	if (this.startDiminuendoX) {
-		voice.addOther(new CrescendoElem(this.startDiminuendoX, lastNote(voice.children), ">", this.dynamicPositioning));
+		voice.addOther(new CrescendoElem(this.startDiminuendoX, lastNote(voice.children), ">", this.dynamicPositioning, "first"));
 		this.startDiminuendoX = undefined
+		this.diminuendoContinues = true
 	}
 	if (this.startCrescendoX) {
-		voice.addOther(new CrescendoElem(this.startCrescendoX, lastNote(voice.children), "<", this.dynamicPositioning));
+		voice.addOther(new CrescendoElem(this.startCrescendoX, lastNote(voice.children), "<", this.dynamicPositioning, "first"));
 		this.startCrescendoX = undefined
+		this.crescendoContinues = true
 	}
 }
 
@@ -325,24 +328,34 @@ Decoration.prototype.dynamicDecoration = function (voice, decoration, abselem, p
 			case "diminuendo(":
 				this.startDiminuendoX = abselem;
 				this.dynamicPositioning = positioning
+				this.diminuendoContinues = false
 				diminuendo = undefined;
 				break;
 			case "diminuendo)":
-				if (!this.startDiminuendoX)
+				var diminuendoPart;
+				if (!this.startDiminuendoX) {
 					this.startDiminuendoX = firstNote(voice.children)
-				diminuendo = { start: this.startDiminuendoX, stop: abselem };
+					if (this.diminuendoContinues) diminuendoPart = "last"
+				}
+				diminuendo = { start: this.startDiminuendoX, stop: abselem, part: diminuendoPart };
 				this.startDiminuendoX = undefined;
+				this.diminuendoContinues = false
 				break;
 			case "crescendo(":
 				this.startCrescendoX = abselem;
 				this.dynamicPositioning = positioning
+				this.crescendoContinues = false
 				crescendo = undefined;
 				break;
 			case "crescendo)":
-				if (!this.startCrescendoX)
+				var crescendoPart;
+				if (!this.startCrescendoX) {
 					this.startCrescendoX = firstNote(voice.children)
-				crescendo = { start: this.startCrescendoX, stop: abselem };
+					if (this.crescendoContinues) crescendoPart = "last"
+				}
+				crescendo = { start: this.startCrescendoX, stop: abselem, part: crescendoPart };
 				this.startCrescendoX = undefined;
+				this.crescendoContinues = false
 				break;
 			case '~(':
 			case "glissando(":
@@ -357,10 +370,10 @@ Decoration.prototype.dynamicDecoration = function (voice, decoration, abselem, p
 		}
 	}
 	if (diminuendo) {
-		voice.addOther(new CrescendoElem(diminuendo.start, diminuendo.stop, ">", positioning));
+		voice.addOther(new CrescendoElem(diminuendo.start, diminuendo.stop, ">", positioning, diminuendo.part));
 	}
 	if (crescendo) {
-		voice.addOther(new CrescendoElem(crescendo.start, crescendo.stop, "<", positioning));
+		voice.addOther(new CrescendoElem(crescendo.start, crescendo.stop, "<", positioning, crescendo.part));
 	}
 	if (glissando) {
 		voice.addOther(new GlissandoElem(glissando.start, glissando.stop));
