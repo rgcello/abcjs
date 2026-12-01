@@ -54,10 +54,18 @@ function addLineBreaks(lines, linesBreakElements, barNumbers) {
 			var newVoice = originalVoice.slice(action.start, action.end + 1);
 
 			// Find the correct clef: the most recent clef before the break.
+			// It's a copy: the clef change itself stays on the earlier line,
+			// and sharing one object would let the new line's drawing replace
+			// the change's position (abselem) on the line where it's written.
+			// The copy isn't written anywhere in the music, so it has no
+			// startChar or endChar, like any clef that starts a line.
 			var correctClef = null;
 			for (var m = action.start - 1; m >= 0; m--) {
 				if (originalVoice[m].el_type === "clef") {
-					correctClef = originalVoice[m];
+					correctClef = Object.assign({}, originalVoice[m]);
+					delete correctClef.startChar;
+					delete correctClef.endChar;
+					delete correctClef.abselem;
 					break;
 				}
 			}
