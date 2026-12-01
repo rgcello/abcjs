@@ -10,13 +10,17 @@ var addChord = function (getTextSize, abselem, elem, roomTaken, roomTakenRight, 
 		var font;
 		var klass;
 		if (isAnnotation) {
-			font = 'annotationfont';
+			// Its own font when the text switched font ("^$1dolce").
+			font = elem.chord[i].font || 'annotationfont';
 			klass = "abcjs-annotation";
 		} else {
 			font = 'gchordfont';
 			klass = "abcjs-chord";
 		}
 		var attr = getTextSize.attr(font, klass);
+		// Measure in the same units it's drawn in.
+		if (typeof font !== 'string')
+			font = attr.font;
 
 		var name = elem.chord[i].name
 		var ret;

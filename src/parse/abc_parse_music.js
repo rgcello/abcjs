@@ -196,18 +196,33 @@ MusicParser.prototype.parseMusic = function(line) {
 						el.chord = [];
 					var chordName = tokenizer.translateString(ret[1]);
 					chordName = chordName.replace(/;/g, "\n");
+					// Annotations (not chord names) can switch font, as in
+					// abcm2ps: "^$1dolce" with %%setfont-1 Helvetica 12 italic.
+					var chordFont = null;
+					if (ret[2] !== null || ret[3]) {
+						chordFont = annotationFontSwitch(chordName);
+						if (chordFont)
+							chordName = chordFont.text;
+					}
 					var addedChord = false;
 					for (var ci = 0; ci < el.chord.length; ci++) {
-						if (el.chord[ci].position === ret[2]) {
+						// Only text in the same font is stacked into one annotation.
+						if (el.chord[ci].position === ret[2] && (el.chord[ci].fontNumber || 0) === (chordFont ? chordFont.fontNumber : 0)) {
 							addedChord = true;
 							el.chord[ci].name += "\n" + chordName;
 						}
 					}
 					if (addedChord === false) {
+						var newChord;
 						if (ret[2] === null && ret[3])
-							el.chord.push({name: chordName, rel_position: ret[3]});
+							newChord = {name: chordName, rel_position: ret[3]};
 						else
-							el.chord.push({name: chordName, position: ret[2]});
+							newChord = {name: chordName, position: ret[2]};
+						if (chordFont) {
+							newChord.font = chordFont.font;
+							newChord.fontNumber = chordFont.fontNumber;
+						}
+						el.chord.push(newChord);
 					}
 
 					i += ret[0];
@@ -592,6 +607,36 @@ var setIsInTie =function(multilineVars, overlayLevel, value) {
 	if (multilineVars.inTie[overlayLevel] === undefined)
 		multilineVars.inTie[overlayLevel] = [];
 	multilineVars.inTie[overlayLevel][voiceIndex] = value;
+};
+
+// A font switch in an annotation, as abcm2ps allows: "$1dolce" draws dolce in
+// the font set by %%setfont-1. The words come back without the switch, with
+// the font of the first switch (one font for the whole annotation); $0 goes
+// back to the normal font and $$ is a dollar sign. Returns null when there's
+// no switch to a font that has been set.
+var annotationFontSwitch = function(text) {
+	if (!multilineVars.setfont || text.indexOf('$') === -1)
+		return null;
+	var parts = text.replace(/\$\$/g, "\x03").split('$');
+	var out = parts[0];
+	var font = null;
+	var fontNumber = null;
+	for (var p = 1; p < parts.length; p++) {
+		var n = parseInt(parts[p][0], 10);
+		if (n === 0)
+			out += parts[p].substring(1);
+		else if (n >= 1 && n <= 9 && multilineVars.setfont[n]) {
+			if (!font) {
+				font = multilineVars.setfont[n];
+				fontNumber = n;
+			}
+			out += parts[p].substring(1);
+		} else
+			out += '$' + parts[p];
+	}
+	if (!font)
+		return null;
+	return { text: out.replace(/\x03/g, "$$"), font: font, fontNumber: fontNumber };
 };
 
 var letter_to_chord = function(line, i) {
