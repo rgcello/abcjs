@@ -581,6 +581,19 @@ function resolveOverlays(tune) {
 							} else if (!event.rest || event.rest.type !== 'spacer') {
 								durationThisBar += event.duration;
 							}
+						} else if (event.el_type === "key" && !inOverlay) {
+							// rgcello: a key change in the music above also applies to the
+							// overlay, so it plays in the same key. The copy is hidden when
+							// drawn (overlayCopy), since the staff already shows it.
+							if (durationThisBar > 0) {
+								overlayVoice[k].voice.push({ el_type: "note", duration: durationThisBar, rest: { type: "invisible" }, startChar: event.startChar, endChar: event.startChar });
+								durationThisBar = 0;
+							}
+							var keyCopy = { overlayCopy: true };
+							for (var keyField in event) {
+								if (Object.prototype.hasOwnProperty.call(event, keyField)) keyCopy[keyField] = event[keyField];
+							}
+							overlayVoice[k].voice.push(keyCopy);
 						} else if (event.el_type === "scale" || event.el_type === "stem" || event.el_type === "overlay" || event.el_type === "style" || event.el_type === "transpose" || event.el_type === "color") {
 							// These types of events are duplicated on the overlay layer.
 							overlayVoice[k].voice.push(event);

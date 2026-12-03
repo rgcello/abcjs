@@ -363,7 +363,8 @@ AbstractEngraver.prototype.createABCElement = function (isFirstStaff, isSingleLi
 				elemset[0] = absKey;
 				this.startlimitelem = elemset[0]; // limit ties here
 			}
-			if (voice.duplicate && elemset.length > 0) elemset[0].invisible = true;
+			// rgcello: an overlay's copy of the key change above it isn't drawn twice.
+			if ((voice.duplicate || elem.overlayCopy) && elemset.length > 0) elemset[0].invisible = true;
 			break;
 		case "stem":
 			this.stemdir = elem.direction === "auto" ? undefined : elem.direction;
