@@ -97,7 +97,9 @@ function chordString(chordString, pos, rel_position, isAnnotation, font, klass, 
 			default:
 				if (rel_position) {
 					var relPositionY = rel_position.y + 3 * spacing.STEP; // TODO-PER: this is a fudge factor to make it line up with abcm2ps
-					abselem.addRight(new RelativeElement(chord, x + rel_position.x, 0, elem.minpitch + relPositionY / spacing.STEP, {
+					// A bar line has no pitch: measure from pitch 0 there.
+					var basePitch = elem.minpitch !== undefined ? elem.minpitch : 0;
+					abselem.addRight(new RelativeElement(chord, x + rel_position.x, 0, basePitch + relPositionY / spacing.STEP, {
 						position: "relative",
 						type: "text",
 						height: chordHeight,
