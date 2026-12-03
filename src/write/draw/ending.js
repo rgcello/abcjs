@@ -10,8 +10,15 @@ function drawEnding(renderer, params, linestartx, lineendx, selectables) {
 	var height = 20;
 	var pathString = '';
 
+	// Starts here: at its bar line, or (when that bar line ended the last
+	// line) just in front of this line's first note.
+	var starts = !!(params.anchor1 || params.firstElem);
 	if (params.anchor1) {
 		linestartx = roundNumber(params.anchor1.x + params.anchor1.w);
+	} else if (params.firstElem) {
+		linestartx = roundNumber(params.firstElem.x - 8);
+	}
+	if (starts) {
 		pathString += sprintf("M %f %f L %f %f ",
 			linestartx, y, linestartx, roundNumber(y + height));
 	}
@@ -36,7 +43,7 @@ function drawEnding(renderer, params, linestartx, lineendx, selectables) {
 		fill: renderer.foregroundColor,
 		"data-name": "line"
 	});
-	if (params.anchor1)
+	if (starts)
 		renderText(renderer, {
 			x: roundNumber(linestartx + 5),
 			y: roundNumber(renderer.calcY(params.pitch - 0.5)),
@@ -48,8 +55,10 @@ function drawEnding(renderer, params, linestartx, lineendx, selectables) {
 			name: params.text
 		});
 	var g = renderer.paper.closeGroup();
-	var startChar = (params.anchor1?.parent?.abcelem?.startChar) || -1;
-	var endChar = (params.anchor1?.parent?.abcelem?.endChar) || -1;
+	// Every piece (also on later lines) tells which bar line it starts at.
+	var startBar = params.abcelem || (params.anchor1?.parent?.abcelem);
+	var startChar = (startBar?.startChar) || -1;
+	var endChar = (startBar?.endChar) || -1;
 	selectables.wrapSvgEl({ el_type: "ending", startChar: startChar, endChar: endChar }, g);
 	return [g];
 }

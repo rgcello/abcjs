@@ -228,8 +228,15 @@ AbstractEngraver.prototype.createABCVoice = function (abcline, tempo, s, v, isSi
 	this.popCrossLineElems(s, v);
 	this.stemdir = (this.isBagpipes) ? "down" : null;
 	this.abcline = abcline;
+	// An ending carried over from the last line. One that starts at the
+	// last bar line of that line is drawn from here, with its number, in
+	// front of this line's first note (see createBarLine).
+	var lineStartEnding = null;
 	if (this.partstartelem) {
-		this.partstartelem = new EndingElem("", null, null);
+		var carried = this.partstartelem;
+		this.partstartelem = new EndingElem(carried.startsNextLine ? carried.text : "", null, null);
+		this.partstartelem.abcelem = carried.abcelem;
+		if (carried.startsNextLine) lineStartEnding = this.partstartelem;
 		voice.addOther(this.partstartelem);
 	}
 	var voiceNumber = voice.voicetotal < 2 ? -1 : voice.voicenumber;
@@ -271,9 +278,28 @@ AbstractEngraver.prototype.createABCVoice = function (abcline, tempo, s, v, isSi
 		}
 		pos += ret.count;
 	}
+	if (lineStartEnding) {
+		for (var c = 0; c < voice.children.length; c++) {
+			var child = voice.children[c];
+			if (child.abcelem && (child.abcelem.el_type === "note" || child.abcelem.el_type === "bar")) {
+				lineStartEnding.firstElem = child;
+				break;
+			}
+		}
+	}
 	this.decoration.endLine(voice)
 	this.pushCrossLineElems(s, v);
 };
+
+// True when nothing but non-music (a key, a clef...) follows elem on its line.
+function isLastOnLine(abcline, elem) {
+	var i = abcline ? abcline.indexOf(elem) : -1;
+	if (i < 0) return false;
+	for (var j = i + 1; j < abcline.length; j++) {
+		if (abcline[j].el_type === "note" || abcline[j].el_type === "bar") return false;
+	}
+	return true;
+}
 
 AbstractEngraver.prototype.saveState = function () {
 	this.tiesSave = parseCommon.cloneArray(this.ties);
@@ -1074,10 +1100,19 @@ AbstractEngraver.prototype.createBarLine = function (voice, elem, isFirstStaff) 
 		// MAE 17 May 2025 - Fixes drawing issue
 		if (voice.voicenumber === 0){
 			// only put the first & second ending marks on the first staff
-			var textWidth = this.getTextSize.calc(elem.startEnding, "repeatfont", '').width;
-			abselem.minspacing += textWidth + 10; // Give plenty of room for the ending number.
-			this.partstartelem = new EndingElem(elem.startEnding, anchor, null);
-			voice.addOther(this.partstartelem);
+			if (isLastOnLine(this.abcline, elem)) {
+				// Starts at the end of the line: drawn on the next line instead
+				// of as a short piece after this bar line.
+				this.partstartelem = new EndingElem(elem.startEnding, null, null);
+				this.partstartelem.startsNextLine = true;
+				this.partstartelem.abcelem = elem;
+			} else {
+				var textWidth = this.getTextSize.calc(elem.startEnding, "repeatfont", '').width;
+				abselem.minspacing += textWidth + 10; // Give plenty of room for the ending number.
+				this.partstartelem = new EndingElem(elem.startEnding, anchor, null);
+				this.partstartelem.abcelem = elem;
+				voice.addOther(this.partstartelem);
+			}
 		}
 	}
 	// Add a little space to the left of the bar line so that nothing can crowd it.
