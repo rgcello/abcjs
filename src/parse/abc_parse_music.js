@@ -310,11 +310,23 @@ MusicParser.prototype.parseMusic = function(line) {
 						multilineVars.barFirstEndingNum = undefined;
 					if (bar.type !== 'bar_invisible' && multilineVars.measureNotEmpty) {
 						if (isFirstVoice()) {
+							// A short first measure is a pickup: it's measure 0, so the
+							// first full measure is 1. Not when %%setbarnb chose the number.
+							if (!multilineVars.pickupChecked) {
+								multilineVars.pickupChecked = true;
+								if (!multilineVars.barNumberSet && firstMeasureIsPickup())
+									multilineVars.currBarNumber = 0;
+							}
 							multilineVars.currBarNumber++;
 							if (multilineVars.barNumbers && multilineVars.currBarNumber % multilineVars.barNumbers === 0)
 								bar.barNumber = multilineVars.currBarNumber;
 						}
 					}
+					// The number of the measure after this bar line, for numbering
+					// lines that are wrapped later (wrap_lines.js). Not enumerable,
+					// so it isn't part of the parsed output.
+					if (isFirstVoice())
+						Object.defineProperty(bar, 'barNumberAfter', { value: multilineVars.currBarNumber, writable: true, configurable: true });
 					multilineVars.addFormattingOptions(el, tune.formatting, 'bar');
 					tuneBuilder.appendElement('bar', startOfLine+startI, startOfLine+i+ret[0], bar);
 					multilineVars.measureNotEmpty = false;
@@ -805,6 +817,49 @@ function letter_to_overlay(line, i) {
 		return [ i-start, line.substring(start+1, i) ];
 	}
 	return [ 0 ];
+}
+
+// Whether the music so far, on the first line of the first voice, is shorter
+// than the time signature: a pickup (anacrusis). Called at the first bar line.
+// A time signature this can't add up, or none (M:none), is never a pickup.
+function firstMeasureIsPickup() {
+	var meter = multilineVars.origMeter;
+	var length;
+	if (!meter)
+		return false;
+	if (meter.type === 'common_time' || meter.type === 'cut_time')
+		length = 1;
+	else if (meter.type === 'specified' && meter.value && meter.value.length === 1) {
+		var parts = String(meter.value[0].num).split('+');
+		var num = 0;
+		for (var p = 0; p < parts.length; p++)
+			num += parseInt(parts[p], 10);
+		length = num / parseInt(meter.value[0].den, 10);
+	} else
+		return false;
+	if (!(length > 0))
+		return false;
+	var voice = tuneBuilder.getCurrentVoice();
+	if (!voice)
+		return false;
+	var total = 0;
+	var multiplier = 1;
+	for (var i = 0; i < voice.length; i++) {
+		var el = voice[i];
+		if (el.el_type === 'bar')
+			return false; // the measure started on an earlier line: can't tell
+		if (el.el_type !== 'note')
+			continue;
+		if (el.startTriplet)
+			multiplier = el.tripletMultiplier || 1;
+		if (el.rest && el.rest.type.indexOf('multimeasure') >= 0)
+			return false;
+		if (!(el.rest && el.rest.type === 'spacer'))
+			total += (el.duration || 0) * multiplier;
+		if (el.endTriplet)
+			multiplier = 1;
+	}
+	return total > 0 && total < length - 0.000001;
 }
 
 function durationOfMeasure(multilineVars) {

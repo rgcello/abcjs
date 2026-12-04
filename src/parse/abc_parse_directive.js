@@ -937,6 +937,7 @@ var parseDirective = {};
 					return 'Directive setbarnb requires a number as a parameter.';
 				}
 				multilineVars.currBarNumber = tuneBuilder.setBarNumberImmediate(tokens[0].intt);
+				multilineVars.barNumberSet = true;
 				break;
 			case "keywarn":
 				if (tokens.length !== 1 || tokens[0].type !== 'number' || (tokens[0].intt !== 1 && tokens[0].intt !== 0)) {
@@ -1264,6 +1265,12 @@ var parseDirective = {};
 						break;
 					case "freegchord":
 						scratch = addMultilineVarBool('freegchord', cmd, tokens);
+						if (scratch !== null) warn(scratch);
+						break;
+					case "measurenb":
+					case "barnumbers":
+						// 0 numbers the start of each line; N numbers every Nth measure.
+						scratch = addMultilineVar('barNumbers', cmd, tokens);
 						if (scratch !== null) warn(scratch);
 						break;
 					case "fontboxpadding":

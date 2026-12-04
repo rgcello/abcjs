@@ -20,7 +20,14 @@ function addLineBreaks(lines, linesBreakElements, barNumbers) {
 	var outputLines = [];
 	var lastKeySig = []; // Stores the last key signature per staff.
 	var lastStem = [];
-	var currentBarNumber = 1;
+	// Bar numbers (%%barnumbers): the number of the measure the next line
+	// starts with, from the first voice's bar lines (the parser counts them in
+	// barNumberAfter, so pickups, multi-measure rests and endings count as
+	// they do there). With %%barnumbers N, a number that would sit on a line's
+	// last bar line moves to the start of the next line instead.
+	var nextBarNumber;
+	var carriedBarNumber;
+	var musicLineSeen = false;
 
 	for (var i = 0; i < linesBreakElements.length; i++) {
 		var action = linesBreakElements[i];
@@ -31,16 +38,25 @@ function addLineBreaks(lines, linesBreakElements, barNumbers) {
 			}
 			if (!outputLines[action.line].staff[action.staff]) {
 				outputLines[action.line].staff[action.staff] = { voices: [] };
-				if (barNumbers !== undefined && action.staff === 0 && action.line > 0) {
-					outputLines[action.line].staff[action.staff].barNumber = currentBarNumber;
-				}
 				var keys = Object.keys(inputStaff);
 				for (var k = 0; k < keys.length; k++) {
 					var skip = keys[k] === "voices";
 					if (keys[k] === "meter" && action.line !== 0)
 						skip = true;
+					// The original line's number is for where that line started.
+					if (keys[k] === "barNumber" && barNumbers !== undefined)
+						skip = true;
 					if (!skip)
 						outputLines[action.line].staff[action.staff][keys[k]] = inputStaff[keys[k]];
+				}
+				if (barNumbers !== undefined && action.staff === 0) {
+					// Every line but the first gets the number it starts with
+					// (%%barnumbers 0), or the one carried from the line before.
+					var lineNumber = barNumbers === 0 ? nextBarNumber : carriedBarNumber;
+					if (musicLineSeen && lineNumber)
+						outputLines[action.line].staff[action.staff].barNumber = lineNumber;
+					carriedBarNumber = undefined;
+					musicLineSeen = true;
 				}
 				if (lastKeySig[action.staff])
 					outputLines[action.line].staff[action.staff].key = lastKeySig[action.staff];
@@ -123,14 +139,21 @@ function addLineBreaks(lines, linesBreakElements, barNumbers) {
 			}
 
 			// Handle bar numbers if required.
+			// %%barnumbers 0: no numbers on bar lines, only at line starts.
+			// %%barnumbers N: every Nth measure, as the parser counted it.
 			if (barNumbers !== undefined && action.staff === 0 && action.voice === 0) {
 				for (kk = 0; kk < currVoice.length; kk++) {
-					if (currVoice[kk].el_type === 'bar') {
-						currentBarNumber++;
+					var bar = currVoice[kk];
+					if (bar.el_type !== 'bar' || bar.barNumberAfter === undefined)
+						continue;
+					var counted = nextBarNumber === undefined || bar.barNumberAfter !== nextBarNumber;
+					nextBarNumber = bar.barNumberAfter;
+					delete bar.barNumber;
+					if (barNumbers > 0 && counted && nextBarNumber % barNumbers === 0) {
 						if (kk === currVoice.length - 1)
-							delete currVoice[kk].barNumber;
+							carriedBarNumber = nextBarNumber;
 						else
-							currVoice[kk].barNumber = currentBarNumber;
+							bar.barNumber = nextBarNumber;
 					}
 				}
 			}
